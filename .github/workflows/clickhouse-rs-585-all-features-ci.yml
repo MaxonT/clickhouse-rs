@@ -1,0 +1,34 @@
+name: Variant example verification
+on:
+  push:
+    branches: ['tmp/ci-*']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.11
+        env:
+          CLICKHOUSE_SKIP_USER_SETUP: 1
+        ports:
+          - 8123:8123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Baseline example must fail with schema mismatch
+        shell: bash
+        run: |
+          cp examples/data_types_variant.rs /tmp/fixed-variant.rs
+          sed -i 's/UInt16(u16),/UInt16(i16),/; s/UInt8(u8),/UInt8(i8),/' examples/data_types_variant.rs
+          set +e
+          cargo run --package clickhouse --example data_types_variant --features time > /tmp/baseline.log 2>&1
+          rc=$?
+          set -e
+          cat /tmp/baseline.log
+          test "$rc" -ne 0
+          grep -q 'SchemaMismatch' /tmp/baseline.log
+          cp /tmp/fixed-variant.rs examples/data_types_variant.rs
+      - name: Run corrected example and project tests
+        run: |
+          cargo run --package clickhouse --example data_types_variant --features time
+          cargo test --all-features
