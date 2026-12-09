@@ -1,0 +1,32 @@
+name: Variant README verification
+on:
+  push:
+    branches: ['tmp/ci-*']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.11
+        env:
+          CLICKHOUSE_SKIP_USER_SETUP: 1
+        ports:
+          - 8123:8123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check original README snippet fails with schema mismatch
+        shell: bash
+        run: |
+          python3 readme_variant_generator.py baseline
+          set +e
+          cargo run --package clickhouse --example readme_variant_regression --features time > /tmp/readme-baseline.log 2>&1
+          rc=$?
+          set -e
+          cat /tmp/readme-baseline.log
+          test "$rc" -ne 0
+          grep -q SchemaMismatch /tmp/readme-baseline.log
+      - name: Run corrected README snippet
+        run: |
+          python3 readme_variant_generator.py fixed
+          cargo run --package clickhouse --example readme_variant_regression --features time
