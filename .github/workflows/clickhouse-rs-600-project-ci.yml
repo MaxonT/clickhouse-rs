@@ -1,0 +1,29 @@
+name: clickhouse insert metadata regression
+on:
+  push:
+    branches: ['tmp/ci-*']
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.11
+        ports:
+          - 8123:8123
+        env:
+          CLICKHOUSE_SKIP_USER_SETUP: 1
+        options: >-
+          --health-cmd "wget -q -O- http://localhost:8123/ping || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --test it insert::insert_with_non_utf8_comment_and_default -- --exact --nocapture
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - run: cargo llvm-cov test --workspace --no-report
+      - run: cargo llvm-cov test --workspace --no-report --no-default-features
+      - run: cargo llvm-cov test --workspace --no-report --all-features
